@@ -15,9 +15,9 @@
         }
         
         :root {
-            --toolbar-height: 60px;
             --note-width: 250px;
             --note-min-height: 200px;
+            --toolbar-height: 80px;
         }
         
         body {
@@ -42,7 +42,7 @@
             transform: translateX(-50%);
             display: flex;
             gap: 15px;
-            z-index: 1000;
+            z-index: 10000;
             background: rgba(255, 255, 255, 0.95);
             padding: 12px 20px;
             border-radius: 50px;
@@ -57,24 +57,25 @@
             cursor: pointer;
             font-size: 14px;
             font-weight: 600;
-            transition: all 0.3s ease;
+            transition: all 0.2s ease;
             display: flex;
             align-items: center;
             gap: 8px;
             outline: none;
         }
         
-        .btn:hover {
+        .btn:hover:not(:disabled) {
             transform: translateY(-2px);
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
         }
         
-        .btn:active {
+        .btn:active:not(:disabled) {
             transform: translateY(0);
         }
         
-        .btn:focus-visible {
-            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.5);
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
         }
         
         .btn-add {
@@ -95,7 +96,7 @@
             border-radius: 8px;
             box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
             cursor: move;
-            transition: transform 0.1s ease, box-shadow 0.3s ease;
+            transition: box-shadow 0.2s ease;
             display: flex;
             flex-direction: column;
             touch-action: none;
@@ -106,8 +107,8 @@
         }
         
         .sticky-note.dragging {
-            opacity: 0.85;
-            transform: scale(1.02) rotate(1deg);
+            opacity: 0.9;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
             z-index: 10001 !important;
             cursor: grabbing;
         }
@@ -147,26 +148,26 @@
         
         .color-picker {
             display: flex;
-            gap: 5px;
+            gap: 4px;
         }
         
         .color-option {
-            width: 18px;
-            height: 18px;
+            width: 16px;
+            height: 16px;
             border-radius: 50%;
             cursor: pointer;
             border: 2px solid transparent;
-            transition: transform 0.2s ease, border-color 0.2s ease;
+            transition: transform 0.15s ease, border-color 0.15s ease;
             flex-shrink: 0;
         }
         
         .color-option:hover {
-            transform: scale(1.2);
+            transform: scale(1.15);
         }
         
         .color-option.active {
-            border-color: rgba(0, 0, 0, 0.4);
-            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+            border-color: rgba(0, 0, 0, 0.5);
+            transform: scale(1.1);
         }
         
         .delete-btn {
@@ -175,8 +176,8 @@
             background: transparent;
             border: none;
             cursor: pointer;
-            opacity: 0.6;
-            transition: opacity 0.2s ease;
+            opacity: 0.5;
+            transition: opacity 0.15s ease, color 0.15s ease;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -186,6 +187,7 @@
         
         .delete-btn:hover {
             opacity: 1;
+            color: #f5576c;
         }
         
         .delete-btn svg {
@@ -219,34 +221,17 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: 12px;
-            opacity: 0.6;
+            font-size: 11px;
+            opacity: 0.5;
             pointer-events: none;
         }
         
-        .note-yellow {
-            background: #fff740;
-        }
-        
-        .note-pink {
-            background: #ff7eb9;
-        }
-        
-        .note-blue {
-            background: #7afcff;
-        }
-        
-        .note-green {
-            background: #99ff99;
-        }
-        
-        .note-orange {
-            background: #ffc966;
-        }
-        
-        .note-purple {
-            background: #d8aaff;
-        }
+        .note-yellow { background: #fff740; }
+        .note-pink { background: #ff7eb9; }
+        .note-blue { background: #7afcff; }
+        .note-green { background: #99ff99; }
+        .note-orange { background: #ffc966; }
+        .note-purple { background: #d8aaff; }
         
         @media (max-width: 600px) {
             .toolbar {
@@ -269,21 +254,18 @@
         }
         
         @media (prefers-reduced-motion: reduce) {
-            * {
-                transition: none !important;
-                animation: none !important;
-            }
+            * { transition: none !important; }
         }
     </style>
 </head>
 <body>
     <div id="app" class="app-container">
         <div class="toolbar">
-            <button class="btn btn-add" @click="addNote" :disabled="isSaving">
+            <button class="btn btn-add" @click="handleAddNote" :disabled="isProcessing || notes.length >= maxNotes">
                 <span>+</span>
                 <span>新建便签</span>
             </button>
-            <button class="btn btn-clear" @click="clearAll" :disabled="isSaving || notes.length === 0">
+            <button class="btn btn-clear" @click="handleClearAll" :disabled="isProcessing || notes.length === 0">
                 <span>🗑️</span>
                 <span>一键清空</span>
             </button>
@@ -293,20 +275,20 @@
             v-for="note in notes" 
             :key="note.id"
             class="sticky-note"
-            :class="['note-' + note.color, { 'dragging': draggingId === note.id }]"
+            :class="['note-' + note.color, { 'dragging': draggingNoteId === note.id }]"
             :style="{ left: note.x + 'px', top: note.y + 'px', zIndex: note.zIndex }"
-            @mousedown="handleMouseDown"
-            @touchstart="handleTouchStart"
+            @mousedown="(e) => handleDragStart(e, note)"
+            @touchstart="(e) => handleTouchStart(e, note)"
         >
             <div class="note-header">
                 <input 
                     type="text" 
                     class="note-title" 
                     v-model="note.title"
-                    :placeholder="'便签 ' + note.id"
+                    :placeholder="'便签'"
                     @mousedown.stop
                     @touchstart.stop
-                    @input="debouncedSave"
+                    @input="scheduleSave"
                 >
                 <div class="note-actions">
                     <div class="color-picker">
@@ -315,18 +297,19 @@
                             :key="color"
                             class="color-option"
                             :class="{ active: note.color === color }"
-                            :style="{ background: getColorValue(color) }"
-                            @click.stop="changeColor(note, color)"
-                            @touchend.stop="changeColor(note, color)"
+                            :style="{ background: colorMap[color] }"
+                            @click.stop="(e) => handleColorChange(note, color)"
+                            @touchend.stop="(e) => handleColorChange(note, color)"
                             role="button"
-                            :aria-label="'切换到' + getColorName(color) + '颜色'"
+                            tabindex="0"
                         ></div>
                     </div>
                     <button 
                         class="delete-btn" 
-                        @click.stop="deleteNote(note.id)"
-                        @touchend.stop="deleteNote(note.id)"
+                        @click.stop="(e) => handleDeleteNote(note)"
+                        @touchend.stop="(e) => handleDeleteNote(note)"
                         aria-label="删除便签"
+                        title="删除便签"
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M19 4h-3.5l-1-1h-5l-1 1H5v2h14M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12z"/>
@@ -340,7 +323,7 @@
                 placeholder="输入便签内容..."
                 @mousedown.stop
                 @touchstart.stop
-                @input="debouncedSave"
+                @input="scheduleSave"
             ></textarea>
             <div class="note-footer">
                 <span>{{ formatDate(note.createdAt) }}</span>
@@ -350,11 +333,16 @@
     </div>
     
     <script>
-        const { createApp, ref, onMounted, onUnmounted, watch, computed } = Vue;
+        const { createApp, ref, onMounted, onUnmounted, watch } = Vue;
         
-        const STORAGE_KEY = 'stickyNotes_v2';
-        const SAVE_DEBOUNCE = 300;
-        const MAX_NOTES = 50;
+        const CONFIG = {
+            STORAGE_KEY: 'stickyNotes_v3',
+            SAVE_DEBOUNCE: 200,
+            MAX_NOTES: 50,
+            NOTE_WIDTH: 250,
+            NOTE_HEIGHT: 200,
+            TOOLBAR_HEIGHT: 80
+        };
         
         const colors = ['yellow', 'pink', 'blue', 'green', 'orange', 'purple'];
         
@@ -367,94 +355,74 @@
             purple: '#d8aaff'
         };
         
-        const colorNames = {
-            yellow: '黄色',
-            pink: '粉色',
-            blue: '蓝色',
-            green: '绿色',
-            orange: '橙色',
-            purple: '紫色'
-        };
-        
-        const safeLocalStorage = {
+        const Storage = {
             isAvailable: null,
             
-            checkAvailability() {
-                if (this.isAvailable !== null) {
-                    return this.isAvailable;
-                }
-                
+            check() {
+                if (this.isAvailable !== null) return this.isAvailable;
                 try {
-                    const testKey = '__storage_test__';
-                    localStorage.setItem(testKey, testKey);
-                    localStorage.removeItem(testKey);
+                    const test = '__storage_test__';
+                    localStorage.setItem(test, test);
+                    localStorage.removeItem(test);
                     this.isAvailable = true;
                 } catch (e) {
                     this.isAvailable = false;
                     console.warn('LocalStorage 不可用，数据将无法持久化');
                 }
-                
                 return this.isAvailable;
             },
             
-            getItem(key, defaultValue = null) {
-                if (!this.checkAvailability()) {
-                    return defaultValue;
-                }
-                
+            get(key, defaultValue = null) {
+                if (!this.check()) return defaultValue;
                 try {
                     const item = localStorage.getItem(key);
                     return item ? JSON.parse(item) : defaultValue;
                 } catch (e) {
-                    console.error('读取 localStorage 失败:', e);
+                    console.error('读取存储失败:', e);
                     return defaultValue;
                 }
             },
             
-            setItem(key, value) {
-                if (!this.checkAvailability()) {
-                    return false;
-                }
-                
+            set(key, value) {
+                if (!this.check()) return false;
                 try {
                     localStorage.setItem(key, JSON.stringify(value));
                     return true;
                 } catch (e) {
-                    console.error('保存到 localStorage 失败:', e);
+                    console.error('保存存储失败:', e);
                     return false;
                 }
             },
             
-            removeItem(key) {
-                if (!this.checkAvailability()) {
-                    return false;
-                }
-                
+            remove(key) {
+                if (!this.check()) return false;
                 try {
                     localStorage.removeItem(key);
                     return true;
                 } catch (e) {
-                    console.error('删除 localStorage 失败:', e);
+                    console.error('删除存储失败:', e);
                     return false;
                 }
             }
         };
         
-        function debounce(func, wait) {
-            let timeout = null;
-            return function executedFunction(...args) {
-                const later = () => {
-                    clearTimeout(timeout);
-                    timeout = null;
-                    func(...args);
-                };
-                clearTimeout(timeout);
-                timeout = setTimeout(later, wait);
-            };
+        function generateId() {
+            return Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
         }
         
-        function generateId() {
-            return Date.now().toString(36) + Math.random().toString(36).substr(2);
+        function clamp(value, min, max) {
+            return Math.min(Math.max(value, min), max);
+        }
+        
+        function debounce(fn, delay) {
+            let timer = null;
+            return function(...args) {
+                if (timer) clearTimeout(timer);
+                timer = setTimeout(() => {
+                    timer = null;
+                    fn.apply(this, args);
+                }, delay);
+            };
         }
         
         function validateNote(note) {
@@ -470,436 +438,351 @@
             return true;
         }
         
-        function clamp(value, min, max) {
-            return Math.min(Math.max(value, min), max);
-        }
-        
         createApp({
             setup() {
                 const notes = ref([]);
-                const draggingId = ref(null);
-                const isSaving = ref(false);
+                const draggingNoteId = ref(null);
+                const isProcessing = ref(false);
+                const maxZIndex = ref(100);
                 
-                const dragState = {
+                let saveTimer = null;
+                let dragState = {
+                    isDragging: false,
                     startX: 0,
                     startY: 0,
                     noteStartX: 0,
                     noteStartY: 0,
-                    isDragging: false
-                };
-                
-                let saveTimer = null;
-                let maxZIndex = 100;
-                
-                const getColorValue = (color) => {
-                    return colorMap[color] || colorMap.yellow;
-                };
-                
-                const getColorName = (color) => {
-                    return colorNames[color] || '未知';
-                };
-                
-                const getRandomColor = () => {
-                    return colors[Math.floor(Math.random() * colors.length)];
+                    noteId: null
                 };
                 
                 const loadNotes = () => {
                     try {
-                        const savedNotes = safeLocalStorage.getItem(STORAGE_KEY, []);
-                        
-                        if (!Array.isArray(savedNotes)) {
-                            console.warn('保存的数据格式不正确，使用空数组');
+                        const saved = Storage.get(CONFIG.STORAGE_KEY, []);
+                        if (!Array.isArray(saved)) {
                             notes.value = [];
                             return;
                         }
                         
-                        const validNotes = savedNotes.filter(validateNote);
-                        
-                        if (validNotes.length !== savedNotes.length) {
-                            console.warn(`过滤了 ${savedNotes.length - validNotes.length} 个无效的便签数据`);
+                        const valid = saved.filter(validateNote);
+                        if (valid.length !== saved.length) {
+                            console.warn(`过滤了 ${saved.length - valid.length} 个无效数据`);
                         }
                         
-                        notes.value = validNotes;
+                        notes.value = valid;
                         
                         if (notes.value.length > 0) {
-                            maxZIndex = Math.max(...notes.value.map(n => n.zIndex), 100);
+                            maxZIndex.value = Math.max(...notes.value.map(n => n.zIndex), 100);
                         }
-                        
-                    } catch (error) {
-                        console.error('加载便签失败:', error);
+                    } catch (e) {
+                        console.error('加载便签失败:', e);
                         notes.value = [];
                     }
                 };
                 
                 const saveNotes = () => {
-                    if (isSaving.value) return;
+                    if (isProcessing.value) return;
                     
-                    isSaving.value = true;
-                    
+                    isProcessing.value = true;
                     try {
-                        const success = safeLocalStorage.setItem(STORAGE_KEY, notes.value);
-                        if (!success) {
-                            console.warn('便签保存失败');
-                        }
-                    } catch (error) {
-                        console.error('保存便签失败:', error);
+                        Storage.set(CONFIG.STORAGE_KEY, notes.value);
+                    } catch (e) {
+                        console.error('保存便签失败:', e);
                     } finally {
-                        isSaving.value = false;
+                        isProcessing.value = false;
                     }
                 };
                 
-                const debouncedSave = debounce(() => {
+                const scheduleSave = debounce(() => {
                     saveNotes();
-                }, SAVE_DEBOUNCE);
+                }, CONFIG.SAVE_DEBOUNCE);
                 
-                const addNote = () => {
-                    if (notes.value.length >= MAX_NOTES) {
-                        alert(`最多只能创建 ${MAX_NOTES} 个便签，请先删除一些旧便签`);
-                        return;
+                const getNotePosition = (index) => {
+                    const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+                    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+                    
+                    const offset = index * 30;
+                    let x = 100 + (offset % Math.max(100, viewportWidth - CONFIG.NOTE_WIDTH - 100));
+                    let y = CONFIG.TOOLBAR_HEIGHT + Math.floor(offset / 400) * 50;
+                    
+                    x = clamp(x, 20, viewportWidth - CONFIG.NOTE_WIDTH - 20);
+                    y = clamp(y, CONFIG.TOOLBAR_HEIGHT, viewportHeight - CONFIG.NOTE_HEIGHT - 20);
+                    
+                    return { x, y };
+                };
+                
+                const createNote = () => {
+                    if (notes.value.length >= CONFIG.MAX_NOTES) {
+                        alert(`最多只能创建 ${CONFIG.MAX_NOTES} 个便签`);
+                        return null;
                     }
                     
-                    try {
-                        const offset = notes.value.length * 30;
-                        const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
-                        const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-                        
-                        const noteWidth = 250;
-                        const noteHeight = 200;
-                        const toolbarHeight = 80;
-                        
-                        let x = 100 + (offset % Math.max(100, viewportWidth - noteWidth - 100));
-                        let y = toolbarHeight + Math.floor(offset / 400) * 50;
-                        
-                        x = clamp(x, 20, viewportWidth - noteWidth - 20);
-                        y = clamp(y, toolbarHeight, viewportHeight - noteHeight - 20);
-                        
-                        maxZIndex += 1;
-                        
-                        const newNote = {
-                            id: generateId(),
-                            title: '',
-                            content: '',
-                            color: getRandomColor(),
-                            x,
-                            y,
-                            zIndex: maxZIndex,
-                            createdAt: new Date().toISOString()
-                        };
-                        
-                        notes.value.push(newNote);
+                    const pos = getNotePosition(notes.value.length);
+                    maxZIndex.value += 1;
+                    
+                    return {
+                        id: generateId(),
+                        title: '',
+                        content: '',
+                        color: colors[Math.floor(Math.random() * colors.length)],
+                        x: pos.x,
+                        y: pos.y,
+                        zIndex: maxZIndex.value,
+                        createdAt: new Date().toISOString()
+                    };
+                };
+                
+                const handleAddNote = () => {
+                    const note = createNote();
+                    if (note) {
+                        notes.value.push(note);
                         saveNotes();
-                        
-                    } catch (error) {
-                        console.error('创建便签失败:', error);
                     }
                 };
                 
-                const deleteNote = (id) => {
-                    try {
-                        const index = notes.value.findIndex(note => note.id === id);
-                        if (index === -1) return;
-                        
-                        notes.value.splice(index, 1);
-                        saveNotes();
-                        
-                    } catch (error) {
-                        console.error('删除便签失败:', error);
+                const handleDeleteNote = (note) => {
+                    const title = note.title || '无标题';
+                    const preview = note.content.length > 20 
+                        ? note.content.substring(0, 20) + '...' 
+                        : (note.content || '空内容');
+                    
+                    if (confirm(`确定要删除这个便签吗？\n\n"${preview}"\n\n此操作不可恢复。`)) {
+                        const index = notes.value.findIndex(n => n.id === note.id);
+                        if (index !== -1) {
+                            notes.value.splice(index, 1);
+                            saveNotes();
+                        }
                     }
                 };
                 
-                const clearAll = () => {
+                const handleClearAll = () => {
                     if (notes.value.length === 0) return;
                     
-                    try {
-                        if (confirm('确定要清空所有便签吗？此操作不可恢复。')) {
-                            notes.value = [];
-                            safeLocalStorage.removeItem(STORAGE_KEY);
-                            maxZIndex = 100;
-                        }
-                    } catch (error) {
-                        console.error('清空便签失败:', error);
+                    const count = notes.value.length;
+                    if (confirm(`确定要清空所有 ${count} 个便签吗？\n\n此操作不可恢复！`)) {
+                        notes.value = [];
+                        Storage.remove(CONFIG.STORAGE_KEY);
+                        maxZIndex.value = 100;
                     }
                 };
                 
-                const changeColor = (note, color) => {
-                    try {
-                        if (!colors.includes(color)) return;
-                        note.color = color;
-                        saveNotes();
-                    } catch (error) {
-                        console.error('修改颜色失败:', error);
-                    }
+                const handleColorChange = (note, color) => {
+                    if (!colors.includes(color)) return;
+                    if (note.color === color) return;
+                    
+                    note.color = color;
+                    saveNotes();
                 };
                 
                 const bringToFront = (noteId) => {
-                    try {
-                        const note = notes.value.find(n => n.id === noteId);
-                        if (!note) return;
-                        
-                        maxZIndex += 1;
-                        note.zIndex = maxZIndex;
-                    } catch (error) {
-                        console.error('置顶便签失败:', error);
+                    const note = notes.value.find(n => n.id === noteId);
+                    if (note) {
+                        maxZIndex.value += 1;
+                        note.zIndex = maxZIndex.value;
                     }
                 };
                 
-                const getNoteFromEvent = (event) => {
-                    try {
-                        const target = event.target.closest('.sticky-note');
-                        if (!target) return null;
-                        
-                        const noteId = target.getAttribute('style');
-                        if (!noteId) return null;
-                        
-                        const styleMatch = noteId.match(/zIndex:\s*(\d+)/);
-                        if (!styleMatch) return null;
-                        
-                        const zIndex = parseInt(styleMatch[1], 10);
-                        
-                        const note = notes.value.find(n => n.zIndex === zIndex);
-                        return note || null;
-                        
-                    } catch (error) {
-                        console.error('获取便签失败:', error);
-                        return null;
-                    }
-                };
-                
-                const handleMouseDown = (event) => {
-                    try {
-                        const note = getNoteFromEvent(event);
-                        if (!note) return;
-                        
-                        const header = event.target.closest('.note-header');
-                        if (!header) return;
-                        
-                        event.preventDefault();
-                        
-                        draggingId.value = note.id;
-                        dragState.isDragging = true;
-                        dragState.startX = event.clientX;
-                        dragState.startY = event.clientY;
-                        dragState.noteStartX = note.x;
-                        dragState.noteStartY = note.y;
-                        
-                        bringToFront(note.id);
-                        
-                        window.addEventListener('mousemove', handleMouseMove, { passive: false });
-                        window.addEventListener('mouseup', handleMouseUp, { passive: false });
-                        
-                    } catch (error) {
-                        console.error('开始拖拽失败:', error);
-                        stopDrag();
-                    }
-                };
-                
-                const handleMouseMove = (event) => {
-                    if (!dragState.isDragging || draggingId.value === null) return;
+                const handleDragStart = (e, note) => {
+                    const header = e.target.closest('.note-header');
+                    if (!header) return;
+                    if (e.target.closest('input') || e.target.closest('button') || e.target.closest('.color-option')) return;
                     
-                    try {
-                        event.preventDefault();
-                        
-                        const note = notes.value.find(n => n.id === draggingId.value);
-                        if (!note) return;
-                        
-                        const dx = event.clientX - dragState.startX;
-                        const dy = event.clientY - dragState.startY;
-                        
-                        const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
-                        const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-                        
-                        const noteWidth = 250;
-                        const noteHeight = 200;
-                        const toolbarHeight = 80;
-                        
-                        let newX = dragState.noteStartX + dx;
-                        let newY = dragState.noteStartY + dy;
-                        
-                        newX = clamp(newX, 0, viewportWidth - noteWidth);
-                        newY = clamp(newY, toolbarHeight, viewportHeight - noteHeight);
-                        
-                        note.x = newX;
-                        note.y = newY;
-                        
-                    } catch (error) {
-                        console.error('拖拽移动失败:', error);
-                    }
-                };
-                
-                const handleMouseUp = () => {
-                    stopDrag();
-                };
-                
-                const handleTouchStart = (event) => {
-                    try {
-                        const note = getNoteFromEvent(event);
-                        if (!note) return;
-                        
-                        const header = event.target.closest('.note-header');
-                        if (!header) return;
-                        
-                        const touch = event.touches[0];
-                        if (!touch) return;
-                        
-                        event.preventDefault();
-                        
-                        draggingId.value = note.id;
-                        dragState.isDragging = true;
-                        dragState.startX = touch.clientX;
-                        dragState.startY = touch.clientY;
-                        dragState.noteStartX = note.x;
-                        dragState.noteStartY = note.y;
-                        
-                        bringToFront(note.id);
-                        
-                        window.addEventListener('touchmove', handleTouchMove, { passive: false });
-                        window.addEventListener('touchend', handleTouchEnd, { passive: false });
-                        window.addEventListener('touchcancel', handleTouchEnd, { passive: false });
-                        
-                    } catch (error) {
-                        console.error('触摸开始失败:', error);
-                        stopDrag();
-                    }
-                };
-                
-                const handleTouchMove = (event) => {
-                    if (!dragState.isDragging || draggingId.value === null) return;
+                    e.preventDefault();
                     
-                    try {
-                        event.preventDefault();
-                        
-                        const touch = event.touches[0];
-                        if (!touch) return;
-                        
-                        const note = notes.value.find(n => n.id === draggingId.value);
-                        if (!note) return;
-                        
-                        const dx = touch.clientX - dragState.startX;
-                        const dy = touch.clientY - dragState.startY;
-                        
-                        const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
-                        const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-                        
-                        const noteWidth = 250;
-                        const noteHeight = 200;
-                        const toolbarHeight = 80;
-                        
-                        let newX = dragState.noteStartX + dx;
-                        let newY = dragState.noteStartY + dy;
-                        
-                        newX = clamp(newX, 0, viewportWidth - noteWidth);
-                        newY = clamp(newY, toolbarHeight, viewportHeight - noteHeight);
-                        
-                        note.x = newX;
-                        note.y = newY;
-                        
-                    } catch (error) {
-                        console.error('触摸移动失败:', error);
+                    dragState = {
+                        isDragging: true,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        noteStartX: note.x,
+                        noteStartY: note.y,
+                        noteId: note.id
+                    };
+                    
+                    draggingNoteId.value = note.id;
+                    bringToFront(note.id);
+                    
+                    window.addEventListener('mousemove', handleDragMove);
+                    window.addEventListener('mouseup', handleDragEnd);
+                };
+                
+                const handleDragMove = (e) => {
+                    if (!dragState.isDragging || !dragState.noteId) return;
+                    
+                    e.preventDefault();
+                    
+                    const note = notes.value.find(n => n.id === dragState.noteId);
+                    if (!note) return;
+                    
+                    const dx = e.clientX - dragState.startX;
+                    const dy = e.clientY - dragState.startY;
+                    
+                    const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+                    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+                    
+                    let newX = dragState.noteStartX + dx;
+                    let newY = dragState.noteStartY + dy;
+                    
+                    newX = clamp(newX, 0, viewportWidth - CONFIG.NOTE_WIDTH);
+                    newY = clamp(newY, CONFIG.TOOLBAR_HEIGHT, viewportHeight - CONFIG.NOTE_HEIGHT);
+                    
+                    note.x = newX;
+                    note.y = newY;
+                };
+                
+                const handleDragEnd = () => {
+                    if (dragState.isDragging && dragState.noteId) {
+                        saveNotes();
                     }
+                    
+                    dragState = {
+                        isDragging: false,
+                        startX: 0,
+                        startY: 0,
+                        noteStartX: 0,
+                        noteStartY: 0,
+                        noteId: null
+                    };
+                    
+                    draggingNoteId.value = null;
+                    
+                    window.removeEventListener('mousemove', handleDragMove);
+                    window.removeEventListener('mouseup', handleDragEnd);
+                };
+                
+                const handleTouchStart = (e, note) => {
+                    const header = e.target.closest('.note-header');
+                    if (!header) return;
+                    if (e.target.closest('input') || e.target.closest('button') || e.target.closest('.color-option')) return;
+                    
+                    const touch = e.touches[0];
+                    if (!touch) return;
+                    
+                    e.preventDefault();
+                    
+                    dragState = {
+                        isDragging: true,
+                        startX: touch.clientX,
+                        startY: touch.clientY,
+                        noteStartX: note.x,
+                        noteStartY: note.y,
+                        noteId: note.id
+                    };
+                    
+                    draggingNoteId.value = note.id;
+                    bringToFront(note.id);
+                    
+                    window.addEventListener('touchmove', handleTouchMove, { passive: false });
+                    window.addEventListener('touchend', handleTouchEnd);
+                    window.addEventListener('touchcancel', handleTouchEnd);
+                };
+                
+                const handleTouchMove = (e) => {
+                    if (!dragState.isDragging || !dragState.noteId) return;
+                    
+                    e.preventDefault();
+                    
+                    const touch = e.touches[0];
+                    if (!touch) return;
+                    
+                    const note = notes.value.find(n => n.id === dragState.noteId);
+                    if (!note) return;
+                    
+                    const dx = touch.clientX - dragState.startX;
+                    const dy = touch.clientY - dragState.startY;
+                    
+                    const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+                    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+                    
+                    let newX = dragState.noteStartX + dx;
+                    let newY = dragState.noteStartY + dy;
+                    
+                    newX = clamp(newX, 0, viewportWidth - CONFIG.NOTE_WIDTH);
+                    newY = clamp(newY, CONFIG.TOOLBAR_HEIGHT, viewportHeight - CONFIG.NOTE_HEIGHT);
+                    
+                    note.x = newX;
+                    note.y = newY;
                 };
                 
                 const handleTouchEnd = () => {
-                    stopDrag();
-                };
-                
-                const stopDrag = () => {
-                    try {
-                        if (dragState.isDragging && draggingId.value !== null) {
-                            saveNotes();
-                        }
-                        
-                        draggingId.value = null;
-                        dragState.isDragging = false;
-                        
-                        window.removeEventListener('mousemove', handleMouseMove);
-                        window.removeEventListener('mouseup', handleMouseUp);
-                        window.removeEventListener('touchmove', handleTouchMove);
-                        window.removeEventListener('touchend', handleTouchEnd);
-                        window.removeEventListener('touchcancel', handleTouchEnd);
-                        
-                    } catch (error) {
-                        console.error('停止拖拽失败:', error);
+                    if (dragState.isDragging && dragState.noteId) {
+                        saveNotes();
                     }
+                    
+                    dragState = {
+                        isDragging: false,
+                        startX: 0,
+                        startY: 0,
+                        noteStartX: 0,
+                        noteStartY: 0,
+                        noteId: null
+                    };
+                    
+                    draggingNoteId.value = null;
+                    
+                    window.removeEventListener('touchmove', handleTouchMove);
+                    window.removeEventListener('touchend', handleTouchEnd);
+                    window.removeEventListener('touchcancel', handleTouchEnd);
                 };
                 
                 const formatDate = (dateString) => {
                     try {
                         const date = new Date(dateString);
-                        if (isNaN(date.getTime())) {
-                            return '未知时间';
-                        }
+                        if (isNaN(date.getTime())) return '未知时间';
                         
                         const now = new Date();
                         const diff = now - date;
                         
-                        if (diff < 0) {
-                            return '未来';
-                        } else if (diff < 60000) {
-                            return '刚刚';
-                        } else if (diff < 3600000) {
-                            return Math.floor(diff / 60000) + ' 分钟前';
-                        } else if (diff < 86400000) {
-                            return Math.floor(diff / 3600000) + ' 小时前';
-                        } else {
-                            return date.toLocaleDateString('zh-CN');
-                        }
-                    } catch (error) {
-                        console.error('格式化日期失败:', error);
+                        if (diff < 0) return '未来';
+                        if (diff < 60000) return '刚刚';
+                        if (diff < 3600000) return Math.floor(diff / 60000) + ' 分钟前';
+                        if (diff < 86400000) return Math.floor(diff / 3600000) + ' 小时前';
+                        return date.toLocaleDateString('zh-CN');
+                    } catch (e) {
                         return '未知时间';
                     }
                 };
                 
+                const handleResize = debounce(() => {
+                    const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+                    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+                    
+                    notes.value.forEach(note => {
+                        note.x = clamp(note.x, 0, viewportWidth - CONFIG.NOTE_WIDTH);
+                        note.y = clamp(note.y, CONFIG.TOOLBAR_HEIGHT, viewportHeight - CONFIG.NOTE_HEIGHT);
+                    });
+                    
+                    saveNotes();
+                }, 150);
+                
                 onMounted(() => {
-                    try {
-                        loadNotes();
-                        
-                        if (notes.value.length === 0) {
-                            addNote();
-                        }
-                        
-                        window.addEventListener('resize', () => {
-                            try {
-                                const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
-                                const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-                                const noteWidth = 250;
-                                const noteHeight = 200;
-                                const toolbarHeight = 80;
-                                
-                                notes.value.forEach(note => {
-                                    note.x = clamp(note.x, 0, viewportWidth - noteWidth);
-                                    note.y = clamp(note.y, toolbarHeight, viewportHeight - noteHeight);
-                                });
-                            } catch (error) {
-                                console.error('窗口大小调整处理失败:', error);
-                            }
-                        });
-                        
-                    } catch (error) {
-                        console.error('初始化失败:', error);
+                    loadNotes();
+                    
+                    if (notes.value.length === 0) {
+                        handleAddNote();
                     }
+                    
+                    window.addEventListener('resize', handleResize);
                 });
                 
                 onUnmounted(() => {
-                    stopDrag();
-                    if (saveTimer) {
-                        clearTimeout(saveTimer);
-                    }
+                    handleDragEnd();
+                    window.removeEventListener('resize', handleResize);
+                    if (saveTimer) clearTimeout(saveTimer);
                 });
                 
                 return {
                     notes,
-                    draggingId,
-                    isSaving,
                     colors,
-                    getColorValue,
-                    getColorName,
-                    addNote,
-                    deleteNote,
-                    clearAll,
-                    changeColor,
-                    handleMouseDown,
+                    colorMap,
+                    draggingNoteId,
+                    isProcessing,
+                    maxNotes: CONFIG.MAX_NOTES,
+                    handleAddNote,
+                    handleDeleteNote,
+                    handleClearAll,
+                    handleColorChange,
+                    handleDragStart,
                     handleTouchStart,
-                    debouncedSave,
+                    scheduleSave,
                     formatDate
                 };
             }
