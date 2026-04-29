@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>桌面便签贴纸</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        .app-container {
+            position: relative;
+            width: 100%;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .toolbar {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 15px;
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 12px 20px;
+            border-radius: 50px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+        }
+        
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+        
+        .btn:active {
+            transform: translateY(0);
+        }
+        
+        .btn-add {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .btn-clear {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+        }
+        
+        .sticky-note {
+            position: absolute;
+            width: 250px;
+            min-height: 200px;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            cursor: move;
+            transition: transform 0.1s ease, box-shadow 0.3s ease;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .sticky-note:hover {
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+        }
+        
+        .sticky-note.dragging {
+            opacity: 0.8;
+            transform: scale(1.05);
+            z-index: 1001;
+        }
+        
+        .note-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+        }
+        
+        .note-title {
+            font-size: 14px;
+            font-weight: 600;
+            opacity: 0.8;
+            cursor: text;
+            background: transparent;
+            border: none;
+            outline: none;
+            flex: 1;
+        }
+        
+        .note-actions {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .color-picker {
+            display: flex;
+            gap: 5px;
+        }
+        
+        .color-option {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+        
+        .color-option:hover {
+            transform: scale(1.2);
+        }
+        
+        .color-option.active {
+            border-color: rgba(0, 0, 0, 0.3);
+        }
+        
+        .delete-btn {
+            width: 20px;
+            height: 20px;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            opacity: 0.6;
+            transition: opacity 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .delete-btn:hover {
+            opacity: 1;
+        }
+        
+        .delete-btn svg {
+            width: 16px;
+            height: 16px;
+        }
+        
+        .note-content {
+            flex: 1;
+            background: transparent;
+            border: none;
+            outline: none;
+            resize: none;
+            font-size: 14px;
+            line-height: 1.5;
+            color: #333;
+            cursor: text;
+        }
+        
+        .note-content::placeholder {
+            color: rgba(0, 0, 0, 0.4);
+        }
+        
+        .note-footer {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(0, 0, 0, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            opacity: 0.6;
+        }
+        
+        /* 便签颜色 */
+        .note-yellow {
+            background: #fff740;
+        }
+        
+        .note-pink {
+            background: #ff7eb9;
+        }
+        
+        .note-blue {
+            background: #7afcff;
+        }
+        
+        .note-green {
+            background: #99ff99;
+        }
+        
+        .note-orange {
+            background: #ffc966;
+        }
+        
+        .note-purple {
+            background: #d8aaff;
+        }
+        
+        /* 响应式设计 */
+        @media (max-width: 600px) {
+            .toolbar {
+                padding: 10px 15px;
+                gap: 10px;
+            }
+            
+            .btn {
+                padding: 8px 15px;
+                font-size: 12px;
+            }
+            
+            .sticky-note {
+                width: 280px;
+                min-height: 220px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="app-container">
+        <!-- 工具栏 -->
+        <div class="toolbar">
+            <button class="btn btn-add" @click="addNote">
+                <span>+</span>
+                <span>新建便签</span>
+            </button>
+            <button class="btn btn-clear" @click="clearAll">
+                <span>🗑️</span>
+                <span>一键清空</span>
+            </button>
+        </div>
+        
+        <!-- 便签列表 -->
+        <div 
+            v-for="note in notes" 
+            :key="note.id"
+            class="sticky-note"
+            :class="['note-' + note.color, { 'dragging': draggingId === note.id }]"
+            :style="{ left: note.x + 'px', top: note.y + 'px', zIndex: note.zIndex }"
+            @mousedown="startDrag($event, note)"
+            @mouseup="stopDrag"
+        >
+            <div class="note-header">
+                <input 
+                    type="text" 
+                    class="note-title" 
+                    v-model="note.title"
+                    :placeholder="'便签 ' + note.id"
+                    @mousedown.stop
+                    @input="saveNotes"
+                >
+                <div class="note-actions">
+                    <div class="color-picker">
+                        <div 
+                            v-for="color in colors" 
+                            :key="color"
+                            class="color-option"
+                            :class="{ active: note.color === color }"
+                            :style="{ background: getColorValue(color) }"
+                            @click.stop="changeColor(note, color)"
+                        ></div>
+                    </div>
+                    <button class="delete-btn" @click.stop="deleteNote(note.id)">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M19 4h-3.5l-1-1h-5l-1 1H5v2h14M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12z"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <textarea 
+                class="note-content" 
+                v-model="note.content"
+                placeholder="输入便签内容..."
+                @mousedown.stop
+                @input="saveNotes"
+            ></textarea>
+            <div class="note-footer">
+                <span>{{ formatDate(note.createdAt) }}</span>
+                <span>{{ note.content.length }} 字符</span>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const { createApp, ref, onMounted, watch } = Vue;
+        
+        createApp({
+            setup() {
+                const notes = ref([]);
+                const draggingId = ref(null);
+                const dragStartX = ref(0);
+                const dragStartY = ref(0);
+                const dragStartNoteX = ref(0);
+                const dragStartNoteY = ref(0);
+                const maxZIndex = ref(100);
+                
+                const colors = ['yellow', 'pink', 'blue', 'green', 'orange', 'purple'];
+                
+                const colorMap = {
+                    yellow: '#fff740',
+                    pink: '#ff7eb9',
+                    blue: '#7afcff',
+                    green: '#99ff99',
+                    orange: '#ffc966',
+                    purple: '#d8aaff'
+                };
+                
+                const getColorValue = (color) => {
+                    return colorMap[color] || colorMap.yellow;
+                };
+                
+                const getRandomColor = () => {
+                    return colors[Math.floor(Math.random() * colors.length)];
+                };
+                
+                const loadNotes = () => {
+                    const savedNotes = localStorage.getItem('stickyNotes');
+                    if (savedNotes) {
+                        notes.value = JSON.parse(savedNotes);
+                        if (notes.value.length > 0) {
+                            maxZIndex.value = Math.max(...notes.value.map(n => n.zIndex), 100);
+                        }
+                    }
+                };
+                
+                const saveNotes = () => {
+                    localStorage.setItem('stickyNotes', JSON.stringify(notes.value));
+                };
+                
+                const addNote = () => {
+                    const id = notes.value.length > 0 
+                        ? Math.max(...notes.value.map(n => n.id)) + 1 
+                        : 1;
+                    
+                    const offset = notes.value.length * 30;
+                    const x = 100 + (offset % 400);
+                    const y = 120 + Math.floor(offset / 400) * 50;
+                    
+                    maxZIndex.value += 1;
+                    
+                    const newNote = {
+                        id,
+                        title: '',
+                        content: '',
+                        color: getRandomColor(),
+                        x,
+                        y,
+                        zIndex: maxZIndex.value,
+                        createdAt: new Date().toISOString()
+                    };
+                    
+                    notes.value.push(newNote);
+                    saveNotes();
+                };
+                
+                const deleteNote = (id) => {
+                    notes.value = notes.value.filter(note => note.id !== id);
+                    saveNotes();
+                };
+                
+                const clearAll = () => {
+                    if (notes.value.length === 0) return;
+                    
+                    if (confirm('确定要清空所有便签吗？此操作不可恢复。')) {
+                        notes.value = [];
+                        localStorage.removeItem('stickyNotes');
+                    }
+                };
+                
+                const changeColor = (note, color) => {
+                    note.color = color;
+                    saveNotes();
+                };
+                
+                const startDrag = (e, note) => {
+                    draggingId.value = note.id;
+                    dragStartX.value = e.clientX;
+                    dragStartY.value = e.clientY;
+                    dragStartNoteX.value = note.x;
+                    dragStartNoteY.value = note.y;
+                    
+                    maxZIndex.value += 1;
+                    note.zIndex = maxZIndex.value;
+                    saveNotes();
+                    
+                    window.addEventListener('mousemove', handleDrag);
+                    window.addEventListener('mouseup', stopDrag);
+                };
+                
+                const handleDrag = (e) => {
+                    if (draggingId.value === null) return;
+                    
+                    const note = notes.value.find(n => n.id === draggingId.value);
+                    if (!note) return;
+                    
+                    const dx = e.clientX - dragStartX.value;
+                    const dy = e.clientY - dragStartY.value;
+                    
+                    note.x = Math.max(0, dragStartNoteX.value + dx);
+                    note.y = Math.max(80, dragStartNoteY.value + dy);
+                };
+                
+                const stopDrag = () => {
+                    if (draggingId.value !== null) {
+                        saveNotes();
+                    }
+                    draggingId.value = null;
+                    window.removeEventListener('mousemove', handleDrag);
+                    window.removeEventListener('mouseup', stopDrag);
+                };
+                
+                const formatDate = (dateString) => {
+                    const date = new Date(dateString);
+                    const now = new Date();
+                    const diff = now - date;
+                    
+                    if (diff < 60000) {
+                        return '刚刚';
+                    } else if (diff < 3600000) {
+                        return Math.floor(diff / 60000) + ' 分钟前';
+                    } else if (diff < 86400000) {
+                        return Math.floor(diff / 3600000) + ' 小时前';
+                    } else {
+                        return date.toLocaleDateString('zh-CN');
+                    }
+                };
+                
+                onMounted(() => {
+                    loadNotes();
+                    
+                    if (notes.value.length === 0) {
+                        addNote();
+                    }
+                });
+                
+                return {
+                    notes,
+                    draggingId,
+                    colors,
+                    getColorValue,
+                    addNote,
+                    deleteNote,
+                    clearAll,
+                    changeColor,
+                    startDrag,
+                    stopDrag,
+                    formatDate
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
